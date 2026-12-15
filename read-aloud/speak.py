@@ -2,52 +2,135 @@
 
 Usage: speak.py <text-file> [--voice af_heart] [--speed 1.0]
 Audio for chunk N+1 is generated while chunk N plays, so speech starts quickly.
+
+Stopping: send SIGTERM to the PID in ~/.local/share/read-aloud/speak.pid (speak.sh --stop does this).
+Only this script's own player is stopped, and its temp audio files are removed.
+Messages meant for the user start with "read-aloud:" on stderr.
 """
 import argparse
 import contextlib
 import os
+import signal
 import subprocess
 import sys
 import tempfile
 
 VOICES = {'af_heart', 'af_bella', 'am_michael', 'bf_emma', 'bm_george'}
+MODEL = 'mlx-community/Kokoro-82M-bf16'
+STATE = os.path.expanduser('~/.local/share/read-aloud')
+PIDFILE = os.path.join(STATE, 'speak.pid')
+PLAYERFILE = os.path.join(STATE, 'player.pid')   # lets --stop silence audio instantly
 
-ap = argparse.ArgumentParser()
-ap.add_argument('file')
-ap.add_argument('--voice', default='af_heart')
-ap.add_argument('--speed', type=float, default=1.0)
-args = ap.parse_args()
+player = None          # the current afplay/say process (only ever ours)
 
-text = open(args.file, encoding='utf-8').read().strip()
-if not text:
-    sys.exit('nothing to read')
-voice = args.voice if args.voice in VOICES else 'af_heart'
-speed = max(0.5, min(1.5, args.speed))
 
-os.environ.setdefault('HF_HUB_OFFLINE', '1')   # model is already cached; never download here
-try:
-    with contextlib.redirect_stdout(sys.stderr):
-        from mlx_audio.tts.utils import load_model
-        import numpy as np
-        import soundfile as sf
-        model = load_model('mlx-community/Kokoro-82M-bf16')
-except Exception as e:  # Kokoro missing or broken -> built-in voice
-    print(f'Kokoro unavailable ({e}); using macOS say', file=sys.stderr)
-    subprocess.run(['say', '-f', args.file])
-    sys.exit(0)
+def note(msg):
+    print(f'read-aloud: {msg}', file=sys.stderr, flush=True)
 
-tmp = tempfile.mkdtemp(prefix='read-aloud-')
-player = None
-with contextlib.redirect_stdout(sys.stderr):
-    for i, result in enumerate(model.generate(text, voice=voice, speed=speed,
-                                              lang_code='b' if voice.startswith('b') else 'a')):
-        wav = os.path.join(tmp, f'{i:04d}.wav')
-        sf.write(wav, np.asarray(result.audio), result.sample_rate, subtype='PCM_16')
-        if player:
-            player.wait()
-        player = subprocess.Popen(['afplay', wav])
-if player:
+
+def stop_player():
+    if player and player.poll() is None:
+        player.terminate()
+        try:
+            player.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            player.kill()
+
+
+def on_term(signum, frame):
+    stop_player()
+    raise SystemExit(0)   # unwinds through the finally blocks, so temp files are removed
+
+
+def start(cmd):
+    global player
+    player = subprocess.Popen(cmd)
+    with open(PLAYERFILE, 'w') as f:
+        f.write(str(player.pid))
+
+
+def say_fallback(path, reason):
+    note(f'{reason}; using the macOS say voice instead')
+    start(['say', '-f', path])
     player.wait()
-for f in os.listdir(tmp):
-    os.remove(os.path.join(tmp, f))
-os.rmdir(tmp)
+
+
+def main():
+    global player
+    ap = argparse.ArgumentParser()
+    ap.add_argument('file')
+    ap.add_argument('--voice', default='af_heart')
+    ap.add_argument('--speed', type=float, default=1.0)
+    args = ap.parse_args()
+
+    try:
+        text = open(args.file, encoding='utf-8').read().strip()
+    except OSError as e:
+        sys.exit(f'read-aloud: cannot read {args.file}: {e.strerror}')
+    if not text:
+        sys.exit('read-aloud: nothing to read (the text file is empty)')
+    voice = args.voice if args.voice in VOICES else 'af_heart'
+    speed = max(0.5, min(1.5, args.speed))
+
+    # A new read replaces any read already playing.
+    os.makedirs(STATE, exist_ok=True)
+    try:
+        old = int(open(PIDFILE).read().strip())
+        if old != os.getpid():
+            with contextlib.suppress(OSError, ValueError):
+                os.kill(int(open(PLAYERFILE).read().strip()), signal.SIGTERM)
+            os.kill(old, signal.SIGTERM)
+    except (OSError, ValueError):
+        pass
+    with open(PIDFILE, 'w') as f:
+        f.write(str(os.getpid()))
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+
+    try:
+        os.environ.setdefault('HF_HUB_OFFLINE', '1')   # never download while speaking
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                from mlx_audio.tts.utils import load_model
+                import numpy as np
+                import soundfile as sf
+        except ImportError:
+            return say_fallback(args.file, 'Kokoro is not installed (run install.sh)')
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                model = load_model(MODEL)
+        except Exception:
+            return say_fallback(args.file, 'the Kokoro voice model was not found, re-run install.sh to download it')
+
+        played = False
+        with tempfile.TemporaryDirectory(prefix='read-aloud-') as tmp:
+            try:
+                with contextlib.redirect_stdout(sys.stderr):
+                    for i, result in enumerate(model.generate(text, voice=voice, speed=speed,
+                                                              lang_code='b' if voice.startswith('b') else 'a')):
+                        wav = os.path.join(tmp, f'{i:04d}.wav')
+                        sf.write(wav, np.asarray(result.audio), result.sample_rate, subtype='PCM_16')
+                        if player:
+                            player.wait()
+                        start(['afplay', wav])
+                        played = True
+                if player:
+                    player.wait()
+            except Exception as e:
+                stop_player()
+                if not played:
+                    return say_fallback(args.file, f'Kokoro failed to generate speech ({type(e).__name__})')
+                note(f'Kokoro stopped partway through ({type(e).__name__}: {str(e)[:200]})')
+                sys.exit(1)
+    finally:
+        stop_player()
+        try:
+            if open(PIDFILE).read().strip() == str(os.getpid()):
+                os.remove(PIDFILE)
+                os.remove(PLAYERFILE)
+        except OSError:
+            pass
+
+
+if __name__ == '__main__':
+    main()

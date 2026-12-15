@@ -26,15 +26,18 @@ Speak your **previous message** (the last reply you gave before this request) wi
 
 3. **Write it to a temp file**, then speak it in the background so you can keep responding:
    ```bash
-   f="${CLAUDE_JOB_DIR:-$HOME/.claude}/tmp/read-aloud.txt"; mkdir -p "$(dirname "$f")"
+   d="${CLAUDE_JOB_DIR:-$HOME/.claude}/tmp"; mkdir -p "$d"
+   f="$(mktemp "$d/read-aloud.XXXXXX")"
    cat > "$f" <<'EOF'
    <spoken text>
    EOF
-   "$HOME/.claude/skills/read-aloud/speak.sh" "$f" --voice af_heart --speed 1.0
+   "$HOME/.claude/skills/read-aloud/speak.sh" "$f" --voice af_heart --speed 1.0; rm -f "$f"
    ```
-   Run that command with `run_in_background: true`. If Kokoro isn't installed, the script falls back to the macOS `say` voice on its own.
+   Run that command with `run_in_background: true`. Each read gets its own text file, and starting a new read stops the one already playing. If Kokoro isn't installed, the script falls back to the macOS `say` voice on its own.
 
 4. **Tell the user** in one short line that it's playing, and that they can say "stop" to end it.
 
+5. **When the background command finishes**, check its output for lines starting with `read-aloud:`. If there is one (for example "the Kokoro voice model was not found, re-run install.sh"), tell the user in one line what happened and how to fix it. Otherwise say nothing more.
+
 ## Stopping
-If the user says "stop", run: `pkill -f read-aloud/speak.py; killall afplay 2>/dev/null; killall say 2>/dev/null`
+If the user says "stop", run `"$HOME/.claude/skills/read-aloud/speak.sh" --stop`. It stops only the read-aloud playback, never other audio, and removes its temporary audio files.

@@ -9,16 +9,29 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
   print 'read-aloud needs an Apple Silicon Mac (Kokoro runs on MLX).'
   exit 1
 fi
-command -v python3 >/dev/null || { print 'python3 is required (3.10-3.12).'; exit 1; }
+# mlx-audio needs Python 3.10-3.12. Apple's /usr/bin/python3 is often 3.9, so look for a newer one first.
+python=''
+for cand in python3.12 python3.11 python3.10 python3; do
+  p="$(command -v "$cand" 2>/dev/null)" || continue
+  if "$p" -c 'import sys; sys.exit(0 if (3, 10) <= sys.version_info[:2] <= (3, 12) else 1)' 2>/dev/null; then
+    python="$p"; break
+  fi
+done
+if [[ -z "$python" ]]; then
+  print 'read-aloud needs Python 3.10, 3.11 or 3.12, and none was found.'
+  print 'Install one (for example: brew install python@3.12), then run ./install.sh again.'
+  exit 1
+fi
+print "Using $python ($("$python" -c 'import platform; print(platform.python_version())'))"
 
 print '1/3 Installing the skill into ~/.claude/skills/read-aloud'
 mkdir -p "$skill_dir"
 cp "$repo/read-aloud/SKILL.md" "$repo/read-aloud/speak.py" "$repo/read-aloud/speak.sh" "$skill_dir/"
 chmod +x "$skill_dir/speak.sh"
 
-print '2/3 Creating the Kokoro environment (this downloads a few hundred MB)'
+print '2/3 Creating the Kokoro environment (about 1.5 GB of Python packages)'
 mkdir -p "${venv:h}"
-python3 -m venv "$venv"
+"$python" -m venv "$venv"
 "$venv/bin/python" -m pip install --quiet --upgrade pip
 "$venv/bin/python" -m pip install --quiet 'mlx-audio==0.6.1' 'misaki[en]==0.9.4' 'soundfile==0.14.0'
 "$venv/bin/python" -m spacy download en_core_web_sm >/dev/null
