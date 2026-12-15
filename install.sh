@@ -24,10 +24,12 @@ if [[ -z "$python" ]]; then
 fi
 print "Using $python ($("$python" -c 'import platform; print(platform.python_version())'))"
 
-print '1/3 Installing the skill into ~/.claude/skills/read-aloud'
-mkdir -p "$skill_dir"
-cp "$repo/read-aloud/SKILL.md" "$repo/read-aloud/speak.py" "$repo/read-aloud/speak.sh" "$skill_dir/"
-chmod +x "$skill_dir/speak.sh"
+print '1/3 Installing the skills (read-aloud, read-selected) and the hotkey script'
+mkdir -p "$skill_dir" "$HOME/.claude/skills/read-selected" "${venv:h}/raycast"
+cp "$repo"/read-aloud/{SKILL.md,speak.py,speak.sh,clean.py,read-clipboard.sh} "$skill_dir/"
+cp "$repo/read-selected/SKILL.md" "$HOME/.claude/skills/read-selected/"
+cp "$repo/raycast/read-selection.sh" "${venv:h}/raycast/"
+chmod +x "$skill_dir/speak.sh" "$skill_dir/read-clipboard.sh" "${venv:h}/raycast/read-selection.sh"
 
 print '2/3 Creating the Kokoro environment (about 1.5 GB of Python packages)'
 mkdir -p "${venv:h}"
@@ -44,4 +46,7 @@ for voice in ['af_heart', 'af_bella', 'am_michael', 'bf_emma', 'bm_george']:
     list(model.generate('ready', voice=voice, lang_code='b' if voice.startswith('b') else 'a'))
 PY
 
-print 'Done. In Claude Code, type /read-aloud (or just "read") to hear the previous answer.'
+print 'Done.'
+print '  In Claude Code: /read-aloud reads the previous answer, /read-selected reads what you copied.'
+print '  Hotkey (any app): in Raycast, Settings > Extensions > Script Commands > Add Directories,'
+print "  add ${venv:h}/raycast, then give \"Read Selection Aloud\" a hotkey (README has details)."

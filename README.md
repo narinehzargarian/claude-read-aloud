@@ -1,6 +1,6 @@
-# read-aloud: a Claude Code skill that speaks Claude's last answer
+# read-aloud: Claude Code skills that speak Claude's answers and your selected text
 
-Type `/read-aloud` (or just say "read") in Claude Code and the previous answer is read out loud by **Kokoro-82M**, a small, natural-sounding voice model that runs entirely on your Mac. There's no cloud TTS and no API key.
+Type `/read-aloud` (or just say "read") in Claude Code and the previous answer is read out loud. Type `/read-selected`, or press a hotkey in any app, to hear the text you selected. Speech comes from **Kokoro-82M**, a small, natural-sounding voice model that runs entirely on your Mac. There's no cloud TTS and no API key.
 
 Before speaking, Claude rewrites the answer for the ear: it drops markdown, links and source lists, turns tables into sentences, and spells out things voices usually mangle ("K3.1" becomes "K3 point 1", "GB" becomes "gigabytes"). Audio starts quickly because each chunk plays while the next one is generated.
 
@@ -40,13 +40,37 @@ You can also run the speaker yourself:
 ~/.claude/skills/read-aloud/speak.sh --stop     # stops only read-aloud, not your other audio
 ```
 
+## Read selected text
+
+There are two ways, and both use the same voices and the same stop.
+
+### `/read-selected` in Claude Code (smart)
+Select text in your terminal, copy it, and type `/read-selected`. Claude rewrites it for listening before speaking: it drops prompts and color codes, leads with the error in a stack trace, turns `ls -l` listings and tables into sentences, and summarizes long code. Voice and speed work like `/read-aloud` (`/read-selected british 1.2`).
+
+> In Apple's Terminal, selecting doesn't copy, so press ⌘C first. iTerm2 and Ghostty can copy on select.
+> The copied text is sent to Claude, so don't use this on secrets. The skill refuses text that looks like keys or passwords.
+
+### Hotkey in any app (instant, fully local)
+`read-clipboard.sh --copy-selection` presses ⌘C in the front app for you, cleans the text with simple local rules (`clean.py`: color codes, markdown, links, box characters, units), and starts speaking in about a second. Nothing leaves your Mac. **Press the hotkey again to stop.**
+
+Set it up with [Raycast](https://raycast.com):
+1. Raycast Settings → Extensions → **Script Commands** → **Add Directories**, and add `~/.local/share/read-aloud/raycast`.
+2. Find **Read Selection Aloud** in the list and record a hotkey, for example ⌥⌘R.
+3. The first time you use it, macOS asks to let Raycast control your computer (Accessibility). Allow it; that's what lets it press ⌘C for you. If you'd rather not, it reads whatever is already on the clipboard.
+
+You can use any other launcher too (macOS Shortcuts, Hammerspoon, skhd); just run:
+```bash
+~/.claude/skills/read-aloud/read-clipboard.sh --copy-selection   # or without the flag to read the clipboard as is
+```
+Set `READ_ALOUD_VOICE` and `READ_ALOUD_SPEED` to change the hotkey's voice and speed (see the top of `raycast/read-selection.sh`).
+
 ## Configuration
 - `READ_ALOUD_PYTHON`: point to a different Python that already has `mlx-audio` installed.
 - Once installed, the model loads with `HF_HUB_OFFLINE=1`, so it never reaches the network while speaking.
 
 ## Uninstall
 ```bash
-rm -rf ~/.claude/skills/read-aloud ~/.local/share/read-aloud
+rm -rf ~/.claude/skills/read-aloud ~/.claude/skills/read-selected ~/.local/share/read-aloud
 ```
 
 ## Credits

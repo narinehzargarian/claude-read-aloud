@@ -22,6 +22,7 @@ PIDFILE = os.path.join(STATE, 'speak.pid')
 PLAYERFILE = os.path.join(STATE, 'player.pid')   # lets --stop silence audio instantly
 
 player = None          # the current afplay/say process (only ever ours)
+stopped = False        # set when asked to stop, so we can skip the slow library teardown
 
 
 def note(msg):
@@ -38,6 +39,8 @@ def stop_player():
 
 
 def on_term(signum, frame):
+    global stopped
+    stopped = True
     stop_player()
     raise SystemExit(0)   # unwinds through the finally blocks, so temp files are removed
 
@@ -77,9 +80,9 @@ def main():
     try:
         old = int(open(PIDFILE).read().strip())
         if old != os.getpid():
+            os.kill(old, signal.SIGTERM)
             with contextlib.suppress(OSError, ValueError):
                 os.kill(int(open(PLAYERFILE).read().strip()), signal.SIGTERM)
-            os.kill(old, signal.SIGTERM)
     except (OSError, ValueError):
         pass
     with open(PIDFILE, 'w') as f:
@@ -130,6 +133,9 @@ def main():
                 os.remove(PLAYERFILE)
         except OSError:
             pass
+        if stopped:            # temp files are already gone; unloading MLX/torch can take seconds
+            sys.stderr.flush()
+            os._exit(0)
 
 
 if __name__ == '__main__':

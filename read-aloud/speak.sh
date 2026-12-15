@@ -7,9 +7,13 @@ pidfile="$HOME/.local/share/read-aloud/speak.pid"
 playerfile="$HOME/.local/share/read-aloud/player.pid"
 
 if [[ "${1:-}" == --stop ]]; then
-  # Silence our own player at once (never other audio), then let speak.py clean up and exit.
-  [[ -f "$playerfile" && -f "$pidfile" ]] && kill "$(<"$playerfile")" 2>/dev/null
+  # Signal speak.py first (it is usually waiting on the player, so it wakes, stops the player and
+  # cleans up at once), then silence our own player directly in case speak.py is mid-generation.
+  # Never touches other audio.
+  [[ -f "$playerfile" ]] && player="$(<"$playerfile")"
   if [[ -f "$pidfile" ]] && kill "$(<"$pidfile")" 2>/dev/null; then
+    [[ -n "${player:-}" ]] && kill "$player" 2>/dev/null
+    for _ in {1..40}; do [[ -f "$pidfile" ]] || break; sleep 0.05; done   # wait up to 2 s for cleanup
     print 'read-aloud: stopped'
   else
     print 'read-aloud: nothing is playing'
