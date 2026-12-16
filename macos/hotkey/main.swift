@@ -55,8 +55,43 @@ func pressCommandC() {
 // Clipboard change count at the end of the previous press (only touched on the `busy` queue).
 var countAfterLastPress = -1
 
+/// True while our reader is speaking: speak.pid exists and names a live read-aloud/speak.py process.
+func isReading() -> Bool {
+    let pidfile = NSString(string: "~/.local/share/read-aloud/speak.pid").expandingTildeInPath
+    guard let text = try? String(contentsOfFile: pidfile, encoding: .utf8),
+          let pid = Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+    let ps = Process(), out = Pipe()
+    ps.executableURL = URL(fileURLWithPath: "/bin/ps")
+    ps.arguments = ["-p", String(pid), "-o", "command="]
+    ps.standardOutput = out
+    ps.standardError = FileHandle.nullDevice
+    guard (try? ps.run()) != nil else { return false }
+    let command = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+    ps.waitUntilExit()
+    return command.contains("read-aloud/speak.py")
+}
+
+func runReader(_ label: String) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    p.arguments = [script]
+    var env = ProcessInfo.processInfo.environment
+    env["READ_ALOUD_LAUNCHER"] = "hotkey-helper (\(label))"
+    p.environment = env
+    p.standardInput = FileHandle.nullDevice
+    p.standardOutput = FileHandle.nullDevice
+    p.standardError = FileHandle.nullDevice
+    do { try p.run(); p.waitUntilExit() } catch {
+        NSLog("read-aloud-hotkey: could not run \(script): \(error)")
+    }
+}
+
 func handlePress() {
     busy.async {
+        // A press while reading only stops it: no Cmd-C (which would wait for a copy that never
+        // comes, and could overwrite the clipboard), so the reading stops at once.
+        if isReading() { runReader("stop"); return }
+
         // Cmd-C sent while the user still holds Control/Shift would arrive as a different shortcut.
         for _ in 0..<75 where modifiersHeld() { usleep(20_000) }
 
@@ -82,18 +117,7 @@ func handlePress() {
         if !copied.hasPrefix("copied") { copied += "; clipboard has \(already)" }
         countAfterLastPress = NSPasteboard.general.changeCount
 
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = [script]
-        var env = ProcessInfo.processInfo.environment
-        env["READ_ALOUD_LAUNCHER"] = "hotkey-helper (\(copied))"
-        p.environment = env
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
-        do { try p.run(); p.waitUntilExit() } catch {
-            NSLog("read-aloud-hotkey: could not run \(script): \(error)")
-        }
+        runReader(copied)
     }
 }
 
@@ -108,8 +132,9 @@ var ref: EventHotKeyRef?
 let id = EventHotKeyID(signature: OSType(0x5241_4C44), id: 1)   // 'RALD'
 let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
 if status != noErr {
-    NSLog("read-aloud-hotkey: the shortcut is already taken by another app (error \(status))")
-    exit(1)
+    // Exit 0 so launchd does not restart us every 30 seconds for a shortcut that stays taken.
+    FileHandle.standardError.write("read-aloud-hotkey: the shortcut is already taken by another app (error \(status))\n".data(using: .utf8)!)
+    exit(0)
 }
 
 let app = NSApplication.shared

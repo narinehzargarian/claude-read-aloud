@@ -34,6 +34,38 @@ class HotkeyHelperTests(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn('usage', r.stderr)
 
+    def test_install_script_rejects_bad_values_before_installing(self):
+        # Each must fail in the checks, before swiftc, launchctl or any file is touched.
+        bad = [['--key', '1'], ['--key', 'rr'], ['--mods', 'hyper'], ['--mods', 'control,meta'],
+               ['--mods', ''], ['--voice', 'robot'], ['--speed', '3'], ['--speed', 'fast'],
+               ['--speed', '0.2'], ['--key']]
+        env = dict(os.environ, PATH='/usr/bin:/bin')   # a swiftc here would only be reached on a bug
+        for args in bad:
+            with self.subTest(args=args):
+                r = subprocess.run(['zsh', INSTALL, *args], capture_output=True, text=True, env=env, timeout=20)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertNotIn('Started', r.stdout)
+
+    def test_helper_stops_without_copying_while_reading(self):
+        with open(SWIFT) as f:
+            src = f.read()
+        handler = src[src.index('func handlePress()'):]
+        self.assertLess(handler.index('if isReading()'), handler.index('pressCommandC()'),
+                        'a stop press must not send Cmd-C or wait for a copy')
+        self.assertIn('read-aloud/speak.py', src[src.index('func isReading()'):])
+
+    def test_taken_shortcut_exits_zero_so_launchd_does_not_retry(self):
+        with open(SWIFT) as f:
+            src = f.read()
+        tail = src[src.index('RegisterEventHotKey('):]
+        self.assertIn('exit(0)', tail[:tail.index('app.run()')])
+
+    def test_agent_passes_voice_and_speed(self):
+        with open(INSTALL) as f:
+            src = f.read()
+        self.assertIn('READ_ALOUD_VOICE', src)
+        self.assertIn('READ_ALOUD_SPEED', src)
+
     def test_helper_runs_the_reader_and_labels_its_presses(self):
         with open(SWIFT) as f:
             src = f.read()

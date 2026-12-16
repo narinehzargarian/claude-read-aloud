@@ -60,21 +60,12 @@ Change the shortcut with `python3 macos/install_quick_action.py --shortcut '^~r'
 ### Control-Shift-R everywhere (hotkey helper)
 macOS Services shortcuts don't fire in Terminal (it sends Control keys to the program running in it) or in Electron apps such as VS Code, Slack and Notion. The installer therefore also starts a tiny helper, **Read Aloud Hotkey**, that owns Control-Shift-R in every app: select text, press it, and it copies the selection and reads it. Press again to stop. It starts at login, has no Dock icon, and needs Accessibility permission once (System Settings > Privacy & Security > Accessibility) so it can press Cmd-C; without it, it reads what's already on the clipboard. It needs the Swift compiler (`xcode-select --install`).
 
-Change the keys with `zsh macos/install_hotkey.sh --key r --mods control,option`, or remove it with `zsh macos/install_hotkey.sh --remove`. Each press is logged (never the text itself) to `~/.local/share/read-aloud/hotkey.log`.
+Change the keys, voice or speed with `zsh macos/install_hotkey.sh --key r --mods control,option --voice bf_emma --speed 1.2`, or remove it with `zsh macos/install_hotkey.sh --remove`. Every install builds a fresh copy of the helper, so macOS forgets its Accessibility permission: remove **Read Aloud Hotkey** from the Accessibility list, press the hotkey, and allow it again. Each press is logged (never the text itself) to `~/.local/share/read-aloud/hotkey.log`.
 
-### Hotkey in any app (instant, fully local)
-`read-clipboard.sh --copy-selection` presses ⌘C in the front app for you, cleans the text with simple local rules (`clean.py`: color codes, markdown, links, box characters, units), and starts speaking in about a second. Nothing leaves your Mac. **Press the hotkey again to stop.**
+### Other launchers (optional)
+The helper above is all most people need. If you'd rather use a launcher you already have, run `~/.claude/skills/read-aloud/read-clipboard.sh --copy-selection` from it (it presses ⌘C in the front app, then reads; drop the flag to read the clipboard as is). Give it **different keys** from the helper's Control-Shift-R, or the two will clash, and allow that launcher under Accessibility so it can press ⌘C.
 
-Set it up with [Raycast](https://raycast.com):
-1. Raycast Settings → Extensions → **Script Commands** → **Add Directories**, and add `~/.local/share/read-aloud/raycast`.
-2. Find **Read Selection Aloud** in the list and record a hotkey, for example ⌥⌘R.
-3. The first time you use it, macOS asks to let Raycast control your computer (Accessibility). Allow it; that's what lets it press ⌘C for you. If you'd rather not, it reads whatever is already on the clipboard.
-
-You can use any other launcher too (macOS Shortcuts, Hammerspoon, skhd); just run:
-```bash
-~/.claude/skills/read-aloud/read-clipboard.sh --copy-selection   # or without the flag to read the clipboard as is
-```
-Set `READ_ALOUD_VOICE` and `READ_ALOUD_SPEED` to change the hotkey's voice and speed (see the top of `raycast/read-selection.sh`).
+For [Raycast](https://raycast.com): Settings → Extensions → **Script Commands** → **Add Directories**, add `~/.local/share/read-aloud/raycast`, and record a hotkey for **Read Selection Aloud** (newer Raycast versions may ask you to sign in first). Set `READ_ALOUD_VOICE` and `READ_ALOUD_SPEED` at the top of `raycast/read-selection.sh` to change its voice and speed.
 
 ## Configuration
 - `READ_ALOUD_PYTHON`: point to a different Python that already has `mlx-audio` installed.

@@ -54,5 +54,6 @@ zsh "$repo/macos/install_hotkey.sh" | sed 's/^/  /' || print '  Skipped the hotk
 
 print 'Done.'
 print '  In Claude Code: /read-aloud reads the previous answer, /read-selected reads what you copied.'
-print '  Hotkey (any app): in Raycast, Settings > Extensions > Script Commands > Add Directories,'
-print "  add ${venv:h}/raycast, then give \"Read Selection Aloud\" a hotkey (README has details)."
+print '  Any app: select text and press Control-Shift-R (press again to stop), or right-click it and'
+print '  choose "Read Selection Aloud". Allow "Read Aloud Hotkey" under System Settings > Privacy & Security'
+print '  > Accessibility so the hotkey can copy the selection.'
