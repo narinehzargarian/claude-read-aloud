@@ -59,6 +59,8 @@ if [[ ! -s "$f" ]]; then
 fi
 
 # Detach so a hotkey launcher (Raycast) can return immediately; the temp file is removed when speech ends.
-( "$here/speak.sh" "$f" --voice "${READ_ALOUD_VOICE:-af_heart}" --speed "${READ_ALOUD_SPEED:-1.0}" \
-    >>"$state/last.log" 2>&1; rm -f "$f" ) &!
+# The whole subshell's stdin/stdout/stderr are redirected too: if it kept the launcher's pipes open,
+# the launcher would wait for the reading to finish.
+( "$here/speak.sh" "$f" --voice "${READ_ALOUD_VOICE:-af_heart}" --speed "${READ_ALOUD_SPEED:-1.0}"; rm -f "$f" ) \
+    </dev/null >>"$state/last.log" 2>&1 &!
 exit 0

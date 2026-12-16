@@ -11,7 +11,7 @@ MAX_CHARS = 20000
 ANSI = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[@-Z\\-_]')
 BOX = re.compile('[─-▟■-◿⠀-⣿]+')      # box drawing, blocks, shapes, braille spinners
 # shell prompts: "(venv) user@host dir % ", "user@host:~/x$ ", "~/dev ❯ ", "$ "
-PROMPT = re.compile(r'^\s*(?:\(\S+\)\s*)?(?:[\w.-]+@[\w.-]+(?::\S*)?(?:\s+\S+)?|[~/]\S*)?\s*[$%#❯➜>]\s+')
+PROMPT = re.compile(r'^\s*(?:\(\S+\)\s*)?(?:[\w.-]+@[\w.-]+(?::\S*)?(?:\s+\S+)?|~(?:/\S*)?|/\S*)?\s*[$%#❯➜>]\s+')
 PATH = re.compile(r'(?<![\w:])(?:~|\.{1,2})?(?:/[^\s/"\',:]+){2,}/([^\s/"\',:]+)')   # /a/b/c/file.py -> file.py
 PERMS = re.compile(r'(?<!\S)[-dlcbps][-rwxsStT]{9}[@+.]?(?!\S)')
 URL = re.compile(r'https?://(?:www\.)?([^/\s]+)\S*')

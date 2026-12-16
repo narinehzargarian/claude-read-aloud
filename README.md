@@ -68,6 +68,12 @@ Set `READ_ALOUD_VOICE` and `READ_ALOUD_SPEED` to change the hotkey's voice and s
 - `READ_ALOUD_PYTHON`: point to a different Python that already has `mlx-audio` installed.
 - Once installed, the model loads with `HF_HUB_OFFLINE=1`, so it never reaches the network while speaking.
 
+## Tests
+```bash
+python3 -m unittest discover -s tests -t tests
+```
+The tests use only the standard library. They run in a throwaway home folder with a fake clipboard, a fake audio player and a fake Kokoro model, so they make no sound, need no MLX, and never touch your clipboard or installed skill.
+
 ## Uninstall
 ```bash
 rm -rf ~/.claude/skills/read-aloud ~/.claude/skills/read-selected ~/.local/share/read-aloud
