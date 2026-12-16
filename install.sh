@@ -49,6 +49,9 @@ PY
 print 'Adding the "Read Selection Aloud" Quick Action (right-click menu, Control-Shift-R)'
 python3 -I "$repo/macos/install_quick_action.py" >/dev/null
 
+print 'Starting the global hotkey helper (Control-Shift-R in every app, Terminal and VS Code included)'
+zsh "$repo/macos/install_hotkey.sh" | sed 's/^/  /' || print '  Skipped the hotkey helper; the right-click Quick Action still works.'
+
 print 'Done.'
 print '  In Claude Code: /read-aloud reads the previous answer, /read-selected reads what you copied.'
 print '  Hotkey (any app): in Raycast, Settings > Extensions > Script Commands > Add Directories,'

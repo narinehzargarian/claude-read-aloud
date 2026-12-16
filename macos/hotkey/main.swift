@@ -1,0 +1,103 @@
+// Read Aloud Hotkey: a menu-bar-less helper that owns one global shortcut (default Control-Shift-R).
+// On press it waits for the keys to be released, presses Cmd-C in the front app, then runs
+// read-clipboard.sh, which reads the copied text (or stops the current reading: toggle).
+//
+// Unlike the macOS Quick Action this works in every app, including Terminal (which sends Control
+// keys to the program running in it) and Electron apps such as VS Code, Slack and Notion.
+// Pressing Cmd-C needs Accessibility permission for this app; macOS asks once.
+//
+// Usage: read-aloud-hotkey [--key r] [--mods control,shift]
+
+import Carbon
+import Cocoa
+
+let script = NSString(string: "~/.claude/skills/read-aloud/read-clipboard.sh").expandingTildeInPath
+
+func option(_ name: String, _ fallback: String) -> String {
+    let a = CommandLine.arguments
+    if let i = a.firstIndex(of: name), i + 1 < a.count { return a[i + 1] }
+    return fallback
+}
+
+let keyCodes: [String: Int] = [
+    "a": kVK_ANSI_A, "b": kVK_ANSI_B, "c": kVK_ANSI_C, "d": kVK_ANSI_D, "e": kVK_ANSI_E, "f": kVK_ANSI_F,
+    "g": kVK_ANSI_G, "h": kVK_ANSI_H, "i": kVK_ANSI_I, "j": kVK_ANSI_J, "k": kVK_ANSI_K, "l": kVK_ANSI_L,
+    "m": kVK_ANSI_M, "n": kVK_ANSI_N, "o": kVK_ANSI_O, "p": kVK_ANSI_P, "q": kVK_ANSI_Q, "r": kVK_ANSI_R,
+    "s": kVK_ANSI_S, "t": kVK_ANSI_T, "u": kVK_ANSI_U, "v": kVK_ANSI_V, "w": kVK_ANSI_W, "x": kVK_ANSI_X,
+    "y": kVK_ANSI_Y, "z": kVK_ANSI_Z,
+]
+let modBits: [String: Int] = ["control": controlKey, "shift": shiftKey, "option": optionKey, "command": cmdKey]
+
+let keyName = option("--key", "r").lowercased()
+let modNames = option("--mods", "control,shift").lowercased().split(separator: ",").map(String.init)
+guard let keyCode = keyCodes[keyName], !modNames.isEmpty, modNames.allSatisfy({ modBits[$0] != nil }) else {
+    FileHandle.standardError.write("read-aloud-hotkey: --key must be a letter, --mods a list of control,shift,option,command\n".data(using: .utf8)!)
+    exit(2)
+}
+let modifiers = modNames.reduce(0) { $0 | modBits[$1]! }
+
+let busy = DispatchQueue(label: "press")   // one press at a time
+
+func modifiersHeld() -> Bool {
+    let flags = CGEventSource.flagsState(.combinedSessionState)
+    return !flags.intersection([.maskShift, .maskControl, .maskAlternate, .maskCommand]).isEmpty
+}
+
+func pressCommandC() {
+    let src = CGEventSource(stateID: .combinedSessionState)
+    for down in [true, false] {
+        let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(kVK_ANSI_C), keyDown: down)
+        e?.flags = .maskCommand
+        e?.post(tap: .cghidEventTap)
+    }
+}
+
+func handlePress() {
+    busy.async {
+        // Cmd-C sent while the user still holds Control/Shift would arrive as a different shortcut.
+        for _ in 0..<75 where modifiersHeld() { usleep(20_000) }
+
+        var copied = "no (no Accessibility permission)"
+        if AXIsProcessTrusted() {
+            let before = NSPasteboard.general.changeCount
+            pressCommandC()
+            copied = "no (nothing selected?)"
+            for _ in 0..<10 {   // wait up to 0.5 s for the copy to land
+                usleep(50_000)
+                if NSPasteboard.general.changeCount != before { copied = "yes"; break }
+            }
+        }
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = [script]
+        var env = ProcessInfo.processInfo.environment
+        env["READ_ALOUD_LAUNCHER"] = "hotkey-helper copied=\(copied)"
+        p.environment = env
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run(); p.waitUntilExit() } catch {
+            NSLog("read-aloud-hotkey: could not run \(script): \(error)")
+        }
+    }
+}
+
+// Ask for Accessibility once (shows the system prompt the first time; later launches stay quiet).
+let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+_ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+
+var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in handlePress(); return noErr }, 1, &spec, nil, nil)
+
+var ref: EventHotKeyRef?
+let id = EventHotKeyID(signature: OSType(0x5241_4C44), id: 1)   // 'RALD'
+let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifiers), id, GetApplicationEventTarget(), 0, &ref)
+if status != noErr {
+    NSLog("read-aloud-hotkey: the shortcut is already taken by another app (error \(status))")
+    exit(1)
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.prohibited)   // no Dock icon, no menu bar
+app.run()

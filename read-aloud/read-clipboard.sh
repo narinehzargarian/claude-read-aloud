@@ -24,7 +24,7 @@ trace() {
     tail -n 200 "$state/hotkey.log" > "$state/hotkey.log.$$" 2>/dev/null && mv "$state/hotkey.log.$$" "$state/hotkey.log"
   fi
 }
-trace "pressed args=${*:-none} launcher=${TERM_PROGRAM:-$(ps -o comm= -p $PPID 2>/dev/null | xargs basename 2>/dev/null)}"
+trace "pressed args=${*:-none} launcher=${READ_ALOUD_LAUNCHER:-${TERM_PROGRAM:-$(ps -o comm= -p $PPID 2>/dev/null | xargs basename 2>/dev/null)}}"
 
 # Toggle: a second press stops the current reading. Only if the PID really is our reader:
 # a stale PID file (after a crash or SIGKILL) may name a reused PID that belongs to another app.

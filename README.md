@@ -53,9 +53,14 @@ Select text in your terminal, copy it, and type `/read-selected`. Claude rewrite
 ### Right-click menu and Control-Shift-R (built into macOS)
 The installer adds a **Read Selection Aloud** Quick Action. Select text in almost any Mac app (Safari, Chrome, Notes, Mail, Pages, Preview, Terminal), right-click, and choose **Read Selection Aloud** (under **Services** if you have several Quick Actions), or press **Control-Shift-R**. macOS hands the selected text straight to it, so it needs no copying, no Accessibility permission and no third-party launcher. Press it again with text selected to stop.
 
-Electron apps (VS Code, Slack, Discord, Notion) don't support macOS Services, and Terminal windows running a full-screen program such as Claude Code may not pass the selection on. Use the hotkey below there.
+Electron apps (VS Code, Slack, Discord, Notion) don't support macOS Services, and Terminal windows running a full-screen program such as Claude Code may not pass the selection on. The hotkey helper below covers those.
 
 Change the shortcut with `python3 macos/install_quick_action.py --shortcut '^~r'` (`^` Control, `$` Shift, `~` Option, `@` Command), or remove it with `--remove`.
+
+### Control-Shift-R everywhere (hotkey helper)
+macOS Services shortcuts don't fire in Terminal (it sends Control keys to the program running in it) or in Electron apps such as VS Code, Slack and Notion. The installer therefore also starts a tiny helper, **Read Aloud Hotkey**, that owns Control-Shift-R in every app: select text, press it, and it copies the selection and reads it. Press again to stop. It starts at login, has no Dock icon, and needs Accessibility permission once (System Settings > Privacy & Security > Accessibility) so it can press Cmd-C; without it, it reads what's already on the clipboard. It needs the Swift compiler (`xcode-select --install`).
+
+Change the keys with `zsh macos/install_hotkey.sh --key r --mods control,option`, or remove it with `zsh macos/install_hotkey.sh --remove`. Each press is logged (never the text itself) to `~/.local/share/read-aloud/hotkey.log`.
 
 ### Hotkey in any app (instant, fully local)
 `read-clipboard.sh --copy-selection` presses ⌘C in the front app for you, cleans the text with simple local rules (`clean.py`: color codes, markdown, links, box characters, units), and starts speaking in about a second. Nothing leaves your Mac. **Press the hotkey again to stop.**
@@ -83,6 +88,7 @@ The tests use only the standard library. They run in a throwaway home folder wit
 
 ## Uninstall
 ```bash
+zsh macos/install_hotkey.sh --remove
 python3 macos/install_quick_action.py --remove
 rm -rf ~/.claude/skills/read-aloud ~/.claude/skills/read-selected ~/.local/share/read-aloud
 ```
