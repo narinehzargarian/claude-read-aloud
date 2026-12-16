@@ -6,16 +6,22 @@ here="${0:A:h}"
 pidfile="$HOME/.local/share/read-aloud/speak.pid"
 playerfile="$HOME/.local/share/read-aloud/player.pid"
 
+# A PID file can outlive its process (crash, SIGKILL) and the PID can be reused by another app,
+# so only signal a PID whose command really is ours.
+is_ours() { [[ "$1" == <-> ]] && ps -p "$1" -o command= 2>/dev/null | grep -qE "$2" }
+
 if [[ "${1:-}" == --stop ]]; then
   # Signal speak.py first (it is usually waiting on the player, so it wakes, stops the player and
   # cleans up at once), then silence our own player directly in case speak.py is mid-generation.
   # Never touches other audio.
   [[ -f "$playerfile" ]] && player="$(<"$playerfile")"
-  if [[ -f "$pidfile" ]] && kill "$(<"$pidfile")" 2>/dev/null; then
-    [[ -n "${player:-}" ]] && kill "$player" 2>/dev/null
+  [[ -f "$pidfile" ]] && reader="$(<"$pidfile")"
+  if is_ours "${reader:-}" 'read-aloud/speak\.py' && kill "$reader" 2>/dev/null; then
+    is_ours "${player:-}" '^(afplay|say) ' && kill "$player" 2>/dev/null
     for _ in {1..40}; do [[ -f "$pidfile" ]] || break; sleep 0.05; done   # wait up to 2 s for cleanup
     print 'read-aloud: stopped'
   else
+    rm -f "$pidfile" "$playerfile"          # clear stale state
     print 'read-aloud: nothing is playing'
   fi
   exit 0

@@ -48,7 +48,7 @@ There are two ways, and both use the same voices and the same stop.
 Select text in your terminal, copy it, and type `/read-selected`. Claude rewrites it for listening before speaking: it drops prompts and color codes, leads with the error in a stack trace, turns `ls -l` listings and tables into sentences, and summarizes long code. Voice and speed work like `/read-aloud` (`/read-selected british 1.2`).
 
 > In Apple's Terminal, selecting doesn't copy, so press ⌘C first. iTerm2 and Ghostty can copy on select.
-> The copied text is sent to Claude, so don't use this on secrets. The skill refuses text that looks like keys or passwords.
+> Before Claude sees anything, a local script (`clip_check.py`) checks the clipboard for things that look like secrets: private keys, API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack, Google, Stripe), JWTs, `password=` style lines, connection strings with passwords, and long random-looking tokens. If it finds one, it tells Claude only *that* a secret was found, never the text, and nothing is read. Otherwise the text goes to Claude to be rewritten. Pattern checks can miss things, so for sensitive text use the hotkey, which never leaves your Mac.
 
 ### Hotkey in any app (instant, fully local)
 `read-clipboard.sh --copy-selection` presses ⌘C in the front app for you, cleans the text with simple local rules (`clean.py`: color codes, markdown, links, box characters, units), and starts speaking in about a second. Nothing leaves your Mac. **Press the hotkey again to stop.**

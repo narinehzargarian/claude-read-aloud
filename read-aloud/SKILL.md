@@ -24,16 +24,14 @@ Speak your **previous message** (the last reply you gave before this request) wi
    - Skip code blocks; say "there's a code example on screen" instead.
    - Keep the meaning and order; don't add or summarize content unless the user asked.
 
-3. **Write it to a temp file**, then speak it in the background so you can keep responding:
-   ```bash
-   d="${CLAUDE_JOB_DIR:-$HOME/.claude}/tmp"; mkdir -p "$d"
-   f="$(mktemp "$d/read-aloud.XXXXXX")"
-   cat > "$f" <<'EOF'
-   <spoken text>
-   EOF
-   "$HOME/.claude/skills/read-aloud/speak.sh" "$f" --voice af_heart --speed 1.0; rm -f "$f"
-   ```
-   Run that command with `run_in_background: true`. Each read gets its own text file, and starting a new read stops the one already playing. If Kokoro isn't installed, the script falls back to the macOS `say` voice on its own.
+3. **Save it and speak it.** Never put the spoken text inside a shell command or heredoc: a line such as `EOF` in the text would end the heredoc early and run the rest as commands.
+   - Get a fresh file path: `d="${CLAUDE_JOB_DIR:-$HOME/.claude}/tmp"; mkdir -p "$d"; echo "$d/read-aloud-$(date +%s)-$RANDOM.txt"`
+   - Write the spoken text to that exact path with the **Write tool** (not Bash).
+   - Speak it in the background (`run_in_background: true`):
+     ```bash
+     "$HOME/.claude/skills/read-aloud/speak.sh" "<that path>" --voice af_heart --speed 1.0; rm -f "<that path>"
+     ```
+   Starting a new read stops the one already playing. If Kokoro isn't installed, the script falls back to the macOS `say` voice on its own.
 
 4. **Tell the user** in one short line that it's playing, and that they can say "stop" to end it.
 

@@ -6,21 +6,37 @@
 #
 # Pressing it while something is being read stops the reading instead (toggle).
 # Voice and speed come from READ_ALOUD_VOICE / READ_ALOUD_SPEED (defaults: af_heart, 1.0).
+
+# Launchers such as Raycast often start scripts without a UTF-8 locale, which garbles pbpaste output.
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 here="${0:A:h}"
 state="$HOME/.local/share/read-aloud"
 pidfile="$state/speak.pid"
 
 notify() { osascript -e "display notification \"$1\" with title \"Read Aloud\"" >/dev/null 2>&1 }
 
-# Toggle: a second press stops the current reading.
-if [[ -f "$pidfile" ]] && kill -0 "$(<"$pidfile")" 2>/dev/null; then
-  exec "$here/speak.sh" --stop
+# Toggle: a second press stops the current reading. Only if the PID really is our reader:
+# a stale PID file (after a crash or SIGKILL) may name a reused PID that belongs to another app.
+if [[ -f "$pidfile" ]]; then
+  pid="$(<"$pidfile")"
+  if [[ "$pid" == <-> ]] && ps -p "$pid" -o command= 2>/dev/null | grep -q 'read-aloud/speak\.py'; then
+    exec "$here/speak.sh" --stop
+  fi
+  rm -f "$pidfile" "$state/player.pid"
 fi
 
 if [[ "${1:-}" == --copy-selection ]]; then
   # Needs Accessibility permission for the app running this (e.g. Raycast). Without it, read the clipboard as is.
   before="$(pbpaste 2>/dev/null | shasum)"
-  if osascript -e 'tell application "System Events" to keystroke "c" using command down' >/dev/null 2>&1; then
+  # Wait (up to 1.5 s) until the hotkey's modifiers are released, then press Cmd-C. Sending it while the
+  # user still holds Option/Shift/Ctrl would deliver a different shortcut, such as Option-Cmd-C.
+  if osascript -l JavaScript >/dev/null 2>&1 <<'JXA'
+ObjC.import('AppKit');
+const held = 0x20000 | 0x40000 | 0x80000 | 0x100000;   // shift, control, option, command
+for (let i = 0; i < 75 && ($.NSEvent.modifierFlags & held); i++) delay(0.02);
+Application('System Events').keystroke('c', {using: 'command down'});
+JXA
+  then
     for _ in {1..10}; do                      # wait up to 0.5 s for the copy to land
       sleep 0.05
       [[ "$(pbpaste 2>/dev/null | shasum)" != "$before" ]] && break

@@ -25,8 +25,13 @@ UNITS = [(r'(\d)\s?GB\b', r'\1 gigabytes'), (r'(\d)\s?MB\b', r'\1 megabytes'), (
 
 def clean(text):
     text = ANSI.sub('', text).replace('\r\n', '\n').replace('\r', '\n')
-    out, in_code, code_lines = [], False, 0
-    for line in text.split('\n'):
+    lines = text.split('\n')
+    fences = [i for i, l in enumerate(lines) if l.strip().startswith('```')]
+    unmatched = fences[-1] if len(fences) % 2 else None   # selection ends inside a code block:
+    out, in_code, code_lines = [], False, 0               # ignore that fence so nothing after it is lost
+    for i, line in enumerate(lines):
+        if i == unmatched:
+            continue                                      # just a marker; the lines after it read as text
         if line.strip().startswith('```'):
             if in_code:
                 out.append(f'There is a {code_lines} line code block here.' if code_lines > 3 else '')
@@ -70,4 +75,6 @@ def clean(text):
 
 
 if __name__ == '__main__':
-    sys.stdout.write(clean(sys.stdin.read()))
+    # Always UTF-8, whatever locale the launcher gave us; bad bytes become U+FFFD instead of crashing.
+    data = sys.stdin.buffer.read().decode('utf-8', 'replace')
+    sys.stdout.buffer.write(clean(data).encode('utf-8'))

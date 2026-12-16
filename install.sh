@@ -26,7 +26,7 @@ print "Using $python ($("$python" -c 'import platform; print(platform.python_ver
 
 print '1/3 Installing the skills (read-aloud, read-selected) and the hotkey script'
 mkdir -p "$skill_dir" "$HOME/.claude/skills/read-selected" "${venv:h}/raycast"
-cp "$repo"/read-aloud/{SKILL.md,speak.py,speak.sh,clean.py,read-clipboard.sh} "$skill_dir/"
+cp "$repo"/read-aloud/{SKILL.md,speak.py,speak.sh,clean.py,clip_check.py,read-clipboard.sh} "$skill_dir/"
 cp "$repo/read-selected/SKILL.md" "$HOME/.claude/skills/read-selected/"
 cp "$repo/raycast/read-selection.sh" "${venv:h}/raycast/"
 chmod +x "$skill_dir/speak.sh" "$skill_dir/read-clipboard.sh" "${venv:h}/raycast/read-selection.sh"

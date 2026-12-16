@@ -29,6 +29,11 @@ def note(msg):
     print(f'read-aloud: {msg}', file=sys.stderr, flush=True)
 
 
+def command_of(pid):
+    r = subprocess.run(['ps', '-p', str(pid), '-o', 'command='], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
 def stop_player():
     if player and player.poll() is None:
         player.terminate()
@@ -79,10 +84,13 @@ def main():
     os.makedirs(STATE, exist_ok=True)
     try:
         old = int(open(PIDFILE).read().strip())
-        if old != os.getpid():
+        # Only signal PIDs that are really ours: a stale PID file may name a reused PID.
+        if old != os.getpid() and 'read-aloud/speak.py' in command_of(old):
             os.kill(old, signal.SIGTERM)
             with contextlib.suppress(OSError, ValueError):
-                os.kill(int(open(PLAYERFILE).read().strip()), signal.SIGTERM)
+                ppid = int(open(PLAYERFILE).read().strip())
+                if command_of(ppid).split(' ')[0] in ('afplay', 'say'):
+                    os.kill(ppid, signal.SIGTERM)
     except (OSError, ValueError):
         pass
     with open(PIDFILE, 'w') as f:
