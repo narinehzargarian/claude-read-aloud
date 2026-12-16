@@ -249,6 +249,96 @@ class ReadClipboardTests(ScriptTestCase):
         self.assertTrue(wait_for(lambda: os.path.exists(os.path.join(self.sb.home, 'generate.log'))))
 
 
+class QuickActionStdinTests(ScriptTestCase):
+    """read-clipboard.sh --stdin: the macOS Quick Action hands the selection over on stdin."""
+
+    def press(self, text, *args, **env):
+        return subprocess.run([READ_CLIP, '--stdin', *args], input=text, capture_output=True, text=True,
+                              env=self.env(**env), timeout=30)
+
+    def generated(self):
+        gen_log = os.path.join(self.sb.home, 'generate.log')
+        self.assertTrue(wait_for(lambda: os.path.exists(gen_log)), 'nothing was read')
+        return self.read_home('generate.log')
+
+    def hotkey_log(self):
+        try:
+            with open(os.path.join(self.sb.state, 'hotkey.log'), encoding='utf-8') as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def test_reads_stdin_not_the_clipboard(self):
+        self.sb.set_clipboard('CLIPBOARD TEXT')
+        t0 = time.time()
+        r = self.press('The selected sentence.', FAKE_PLAY_SECONDS='1')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertLess(time.time() - t0, 2, 'the Quick Action should return at once')
+        spoken = self.generated()
+        self.assertIn('The selected sentence.', spoken)
+        self.assertNotIn('CLIPBOARD', spoken)
+        self.assertTrue(wait_for(lambda: not os.path.exists(self.pidfile) and not self.sb.tmp_leftovers()))
+
+    def test_stdin_is_cleaned_like_the_clipboard(self):
+        self.press('\x1b[32muser@host:~/x$ \x1b[0mgit status\nBuild → done café 日本', LANG='', LC_ALL='')
+        spoken = self.generated()
+        self.assertIn('git status', spoken)
+        self.assertIn('Build to done café 日本', spoken)
+        self.assertNotIn('\\x1b', spoken)
+        self.assertNotIn('user@host', spoken)
+
+    def test_empty_stdin_reads_nothing_even_with_a_clipboard(self):
+        self.sb.set_clipboard('Should not be read.')
+        r = self.press('')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        time.sleep(0.5)
+        self.assertEqual(self.sb.audio_log(), '')
+        self.assertFalse(os.path.exists(os.path.join(self.sb.home, 'generate.log')))
+        self.assertEqual(self.sb.tmp_leftovers(), [])
+        self.assertTrue(any('nothing to read (no text selected)' in line for line in self.hotkey_log()))
+
+    def test_text_with_leading_dashes_and_backslashes_is_kept(self):
+        # print -rn must not treat the text as options or escapes.
+        self.press('-n --stop \\n stays literal')
+        self.assertIn('--stop', self.generated())
+
+    def test_second_press_stops_reading(self):
+        self.press('A long passage to read.', FAKE_CHUNKS='5', FAKE_PLAY_SECONDS='5')
+        self.assertTrue(wait_for(lambda: os.path.exists(self.playerfile)), 'never started')
+        reader = int(open(self.pidfile).read())
+        r = self.press('Some other selection.')
+        self.assertIn('stopped', r.stdout)
+        self.assertTrue(wait_for(lambda: not alive(reader), timeout=3), 'reader still running')
+        self.assertTrue(wait_for(lambda: not self.sb.tmp_leftovers(), timeout=3))
+        self.assertTrue(any('toggle' in line for line in self.hotkey_log()))
+
+    def test_press_is_logged(self):
+        self.press('Logged text.')
+        self.generated()
+        log = self.hotkey_log()
+        self.assertTrue(any('pressed args=--stdin' in line for line in log), log)
+        self.assertTrue(any('reading 12 characters' in line for line in log), log)
+
+    def test_long_hotkey_log_is_trimmed_to_about_200_lines(self):
+        os.makedirs(self.sb.state, exist_ok=True)
+        put(os.path.join(self.sb.state, 'hotkey.log'), ''.join(f'old line {i}\n' for i in range(500)))
+        self.press('')
+        log = self.hotkey_log()
+        self.assertLessEqual(len(log), 205, "trimmed to the last 200, plus this press's own lines")
+        self.assertNotIn('old line 0', log)
+        self.assertIn('nothing to read', log[-1])
+        self.assertEqual([n for n in os.listdir(self.sb.state) if n.startswith('hotkey.log.')], [],
+                         'trim temp file left behind')
+
+    def test_short_hotkey_log_is_not_trimmed(self):
+        os.makedirs(self.sb.state, exist_ok=True)
+        put(os.path.join(self.sb.state, 'hotkey.log'), ''.join(f'old line {i}\n' for i in range(300)))
+        self.press('')
+        log = self.hotkey_log()
+        self.assertEqual(log[0], 'old line 0')
+        self.assertGreater(len(log), 300)
+
+
 class SkillFileTests(unittest.TestCase):
     def test_skills_never_use_heredocs_for_spoken_text(self):
         root = os.path.dirname(SKILL)

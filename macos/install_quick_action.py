@@ -102,25 +102,58 @@ def refresh_services():
     subprocess.run(['/System/Library/CoreServices/pbs', '-update'], capture_output=True)
 
 
+def read_status():
+    """NSServicesStatus from the pbs domain (an empty dict if none)."""
+    out = subprocess.run(['defaults', 'export', 'pbs', '-'], capture_output=True).stdout
+    try:
+        return plistlib.loads(out).get('NSServicesStatus', {}) if out else {}
+    except Exception:
+        return {}
+
+
+def write_status(status):
+    """Write NSServicesStatus back. `defaults delete` can't reach a key inside a dictionary,
+    so the whole dictionary is rewritten; every other service's entry is kept as it was."""
+    out = subprocess.run(['defaults', 'export', 'pbs', '-'], capture_output=True).stdout
+    domain = plistlib.loads(out) if out else {}
+    domain['NSServicesStatus'] = status
+    subprocess.run(['defaults', 'import', 'pbs', '-'], input=plistlib.dumps(domain), check=True)
+
+
 def set_shortcut(key):
-    entry = ('{ enabled_context_menu = 1; enabled_services_menu = 1; key_equivalent = "%s"; '
-             'presentation_modes = { ContextMenu = 1; ServicesMenu = 1; }; }' % key)
-    subprocess.run(['defaults', 'write', 'pbs', 'NSServicesStatus', '-dict-add', f'"{STATUS_KEY}"', entry],
-                   check=True)
+    status = read_status()
+    for name, entry in status.items():
+        if name != STATUS_KEY and isinstance(entry, dict) and entry.get('key_equivalent') == key:
+            other = name.split(' - ')[1] if name.count(' - ') >= 2 else name
+            print(f'Warning: "{other}" already uses this shortcut; macOS will run only one of them.')
+    status[STATUS_KEY] = {
+        'enabled_context_menu': True, 'enabled_services_menu': True, 'key_equivalent': key,
+        'presentation_modes': {'ContextMenu': True, 'ServicesMenu': True},
+    }
+    write_status(status)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--shortcut', default='^$r')
+    ap.add_argument('--shortcut', default=None,
+                    help="default: keep the current shortcut, or '^$r' (Control-Shift-R) on first install")
     ap.add_argument('--remove', action='store_true')
     args = ap.parse_args()
 
     if args.remove:
         shutil.rmtree(BUNDLE, ignore_errors=True)
-        subprocess.run(['defaults', 'delete', 'pbs', 'NSServicesStatus', STATUS_KEY], capture_output=True)
+        status = read_status()
+        if status.pop(STATUS_KEY, None) is not None:
+            write_status(status)
         refresh_services()
-        print(f'Removed the "{NAME}" Quick Action.')
+        if os.path.exists(BUNDLE) or STATUS_KEY in read_status():
+            raise SystemExit(f'Could not fully remove the "{NAME}" Quick Action.')
+        print(f'Removed the "{NAME}" Quick Action and its shortcut.')
         return
+
+    # Re-running the installer keeps a shortcut the user changed; only a first install sets the default.
+    current = read_status().get(STATUS_KEY, {})
+    shortcut = args.shortcut or (current.get('key_equivalent') if isinstance(current, dict) else None) or '^$r'
 
     contents = os.path.join(BUNDLE, 'Contents')
     os.makedirs(contents, exist_ok=True)
@@ -128,9 +161,9 @@ def main():
         plistlib.dump(info_plist(), f)
     with open(os.path.join(contents, 'document.wflow'), 'wb') as f:
         plistlib.dump(document(), f)
-    set_shortcut(args.shortcut)
+    set_shortcut(shortcut)
     refresh_services()
-    print(f'Installed the "{NAME}" Quick Action with shortcut {args.shortcut} '
+    print(f'Installed the "{NAME}" Quick Action with shortcut {shortcut} '
           '(^ Control, $ Shift, ~ Option, @ Command).')
 
 

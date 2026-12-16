@@ -16,10 +16,13 @@ state="$HOME/.local/share/read-aloud"
 pidfile="$state/speak.pid"
 
 notify() { osascript -e "display notification \"$1\" with title \"Read Aloud\"" >/dev/null 2>&1 }
-# One line per press in ~/.local/share/read-aloud/hotkey.log, to diagnose hotkey setups (kept to 200 lines).
+# One line per press in ~/.local/share/read-aloud/hotkey.log, to diagnose hotkey setups (trimmed to the last 200 lines).
 trace() {
   mkdir -p "$state"; print -r -- "$(date '+%F %T') $*" >> "$state/hotkey.log"
-  tail -n 200 "$state/hotkey.log" > "$state/hotkey.log.tmp" 2>/dev/null && mv "$state/hotkey.log.tmp" "$state/hotkey.log"
+  # Trim only past 400 lines, through a per-process temp file, so near-simultaneous presses rarely collide.
+  if (( $(wc -l < "$state/hotkey.log") > 400 )); then
+    tail -n 200 "$state/hotkey.log" > "$state/hotkey.log.$$" 2>/dev/null && mv "$state/hotkey.log.$$" "$state/hotkey.log"
+  fi
 }
 trace "pressed args=${*:-none} launcher=${TERM_PROGRAM:-$(ps -o comm= -p $PPID 2>/dev/null | xargs basename 2>/dev/null)}"
 
@@ -35,7 +38,7 @@ if [[ -f "$pidfile" ]]; then
 fi
 
 if [[ "${1:-}" == --stdin ]]; then
-  input="$(cat)"                              # read now, before the toggle could exec away
+  input="$(cat)"                              # the text macOS handed over (the toggle above already ran)
 fi
 
 if [[ "${1:-}" == --copy-selection ]]; then
@@ -73,8 +76,13 @@ fi
 
 if [[ ! -s "$f" ]]; then
   rm -f "$f"
-  trace "nothing to read (clipboard empty or not text)"
-  notify 'Nothing to read: the clipboard is empty or is not text.'
+  if [[ "${1:-}" == --stdin ]]; then
+    trace "nothing to read (no text selected)"
+    notify 'Nothing to read: no text is selected.'
+  else
+    trace "nothing to read (clipboard empty or not text)"
+    notify 'Nothing to read: the clipboard is empty or is not text.'
+  fi
   exit 0
 fi
 
