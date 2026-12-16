@@ -60,6 +60,16 @@ class HotkeyHelperTests(unittest.TestCase):
         tail = src[src.index('RegisterEventHotKey('):]
         self.assertIn('exit(0)', tail[:tail.index('app.run()')])
 
+    def test_rebuilds_only_when_the_source_changes(self):
+        # A rebuild re-signs the app, and macOS then drops its Accessibility permission.
+        with open(INSTALL) as f:
+            src = f.read()
+        self.assertIn('hotkey-build.sha256', src)
+        self.assertIn('shasum -a 256 "$here/hotkey/main.swift"', src)
+        build = src.index('swiftc -O')
+        self.assertLess(src.index('if (( built ))'), build, 'swiftc must only run when a rebuild is needed')
+        self.assertIn('--rebuild', src)
+
     def test_agent_passes_voice_and_speed(self):
         with open(INSTALL) as f:
             src = f.read()
