@@ -62,9 +62,11 @@ func handlePress() {
             let before = NSPasteboard.general.changeCount
             pressCommandC()
             copied = "no (nothing selected?)"
-            for _ in 0..<10 {   // wait up to 0.5 s for the copy to land
+            // Wait up to 1.5 s for the copy to land: a busy app (Terminal running a full-screen
+            // program) can take longer than half a second to handle Cmd-C.
+            for i in 1...30 {
                 usleep(50_000)
-                if NSPasteboard.general.changeCount != before { copied = "yes"; break }
+                if NSPasteboard.general.changeCount != before { copied = "yes after \(i * 50) ms"; break }
             }
         }
 
