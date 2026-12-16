@@ -52,29 +52,41 @@ func pressCommandC() {
     }
 }
 
+// Clipboard change count at the end of the previous press (only touched on the `busy` queue).
+var countAfterLastPress = -1
+
 func handlePress() {
     busy.async {
         // Cmd-C sent while the user still holds Control/Shift would arrive as a different shortcut.
         for _ in 0..<75 where modifiersHeld() { usleep(20_000) }
 
-        var copied = "no (no Accessibility permission)"
+        // Some apps (Claude Code, iTerm2, Ghostty) copy a selection on their own as soon as it is made,
+        // so the clipboard can already hold the new text before our Cmd-C. Say so in the log.
+        let atPress = NSPasteboard.general.changeCount
+        let already = countAfterLastPress < 0 ? "unknown on the first press"
+            : atPress != countAfterLastPress ? "new text since the last press" : "same text as the last press"
+
+        var copied: String
         if AXIsProcessTrusted() {
-            let before = NSPasteboard.general.changeCount
             pressCommandC()
-            copied = "no (nothing selected?)"
+            copied = "Cmd-C copied nothing"
             // Wait up to 1.5 s for the copy to land: a busy app (Terminal running a full-screen
             // program) can take longer than half a second to handle Cmd-C.
             for i in 1...30 {
                 usleep(50_000)
-                if NSPasteboard.general.changeCount != before { copied = "yes after \(i * 50) ms"; break }
+                if NSPasteboard.general.changeCount != atPress { copied = "copied the selection in \(i * 50) ms"; break }
             }
+        } else {
+            copied = "no Accessibility permission, so no Cmd-C"
         }
+        if !copied.hasPrefix("copied") { copied += "; clipboard has \(already)" }
+        countAfterLastPress = NSPasteboard.general.changeCount
 
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = [script]
         var env = ProcessInfo.processInfo.environment
-        env["READ_ALOUD_LAUNCHER"] = "hotkey-helper copied=\(copied)"
+        env["READ_ALOUD_LAUNCHER"] = "hotkey-helper (\(copied))"
         p.environment = env
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
