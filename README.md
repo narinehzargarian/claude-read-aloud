@@ -50,6 +50,13 @@ Select text in your terminal, copy it, and type `/read-selected`. Claude rewrite
 > In Apple's Terminal, selecting doesn't copy, so press ⌘C first. iTerm2 and Ghostty can copy on select.
 > Before Claude sees anything, a local script (`clip_check.py`) checks the clipboard for things that look like secrets: private keys, API keys and tokens (AWS, GitHub, OpenAI, Anthropic, Slack, Google, Stripe), JWTs, `password=` style lines, connection strings with passwords, and long random-looking tokens. If it finds one, it tells Claude only *that* a secret was found, never the text, and nothing is read. Otherwise the text goes to Claude to be rewritten. Pattern checks can miss things, so for sensitive text use the hotkey, which never leaves your Mac.
 
+### Right-click menu and Control-Shift-R (built into macOS)
+The installer adds a **Read Selection Aloud** Quick Action. Select text in almost any Mac app (Safari, Chrome, Notes, Mail, Pages, Preview, Terminal), right-click, and choose **Read Selection Aloud** (under **Services** if you have several Quick Actions), or press **Control-Shift-R**. macOS hands the selected text straight to it, so it needs no copying, no Accessibility permission and no third-party launcher. Press it again with text selected to stop.
+
+Electron apps (VS Code, Slack, Discord, Notion) don't support macOS Services, and Terminal windows running a full-screen program such as Claude Code may not pass the selection on. Use the hotkey below there.
+
+Change the shortcut with `python3 macos/install_quick_action.py --shortcut '^~r'` (`^` Control, `$` Shift, `~` Option, `@` Command), or remove it with `--remove`.
+
 ### Hotkey in any app (instant, fully local)
 `read-clipboard.sh --copy-selection` presses ⌘C in the front app for you, cleans the text with simple local rules (`clean.py`: color codes, markdown, links, box characters, units), and starts speaking in about a second. Nothing leaves your Mac. **Press the hotkey again to stop.**
 
@@ -76,6 +83,7 @@ The tests use only the standard library. They run in a throwaway home folder wit
 
 ## Uninstall
 ```bash
+python3 macos/install_quick_action.py --remove
 rm -rf ~/.claude/skills/read-aloud ~/.claude/skills/read-selected ~/.local/share/read-aloud
 ```
 
